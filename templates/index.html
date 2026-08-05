@@ -15,9 +15,8 @@
               <h1 class="display-6 fw-bold mb-3">Dashboard</h1>
               <p class="text-muted mb-4">今日やることを整理して、すぐに管理できます。</p>
               <div class="d-flex flex-wrap gap-2 mb-4">
-                <a href="/todos" class="btn btn-primary">Todo を登録する</a>
+                <a href="/todos/list" class="btn btn-outline-primary">タスク一覧を見る</a>
                 <a href="/articles" class="btn btn-outline-primary">記事一覧を見る</a>
-                <a href="/articles/new" class="btn btn-outline-primary">記事を投稿する</a>
               </div>
 
               <hr class="my-4">
@@ -50,17 +49,24 @@
                 <li class="list-group-item">
                   <div class="d-flex justify-content-between align-items-start">
                     <div>
-                      <h6 class="mb-1">{{ todo.id }}: {{ todo.title }}</h6>
+                      {% set tt = todo.title %}
+                      <h6 class="mb-1">{{ todo.id }}: {{ tt if tt|length <= 20 else tt[:20] ~ '…' }}</h6>
                       {% if todo.details %}
-                      <p class="mb-1 text-muted">{{ todo.details }}</p>
+                      {% set d = todo.details %}
+                      <small class="mb-1 text-muted d-block">
+                        {{ d if d|length <= 30 else d[:30] ~ '…' }}
+                      </small>
                       {% endif %}
                       {% if todo.due_date %}
                       <small class="text-secondary">期限: {{ todo.due_date.strftime('%Y-%m-%d') }}</small>
                       {% endif %}
                     </div>
-                    <form method="post" action="/todos/{{ todo.id }}/complete">
-                      <button type="submit" class="btn btn-outline-success btn-sm">完了</button>
-                    </form>
+                    <div class="d-flex gap-2">
+                      <a href="/todos/{{ todo.id }}/edit" class="btn btn-outline-secondary btn-sm">詳細</a>
+                      <form method="post" action="/todos/{{ todo.id }}/complete">
+                        <button type="submit" class="btn btn-outline-success btn-sm">完了</button>
+                      </form>
+                    </div>
                   </div>
                 </li>
                 {% endfor %}
@@ -73,57 +79,37 @@
 
               <div class="mt-4">
                 <h5 class="mb-2">Activities</h5>
-                <canvas id="completedChart" height="120"></canvas>
+                <table class="table table-sm table-bordered w-auto">
+                  <thead>
+                    <tr>
+                      <th>項目</th>
+                      <th>件数</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>完了タスク</td>
+                      <td>{{ activity.completed_tasks }}</td>
+                    </tr>
+                    <tr>
+                      <td>未着手</td>
+                      <td>{{ activity.not_started }}</td>
+                    </tr>
+                    <tr>
+                      <td>着手中</td>
+                      <td>{{ activity.in_progress }}</td>
+                    </tr>
+                    <tr>
+                      <td>保留</td>
+                      <td>{{ activity.blocked }}</td>
+                    </tr>
+                    <tr>
+                      <td>投稿済み記事</td>
+                      <td>{{ activity.articles }}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-              
-              <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-              <script>
-                async function fetchCounts(days=30) {
-                  const res = await fetch(`/api/completed_counts?days=${days}`);
-                  return res.json();
-                }
-
-                function renderChart(data) {
-                  const safeData = Array.isArray(data) ? data : [];
-                  const labels = safeData.map(d => d.date);
-                  const completedCounts = safeData.map(d => d.completed_count);
-                  const articleCounts = safeData.map(d => d.article_count);
-                  const ctx = document.getElementById('completedChart').getContext('2d');
-                  new Chart(ctx, {
-                    type: 'line',
-                    data: {
-                      labels: labels,
-                      datasets: [
-                        {
-                          label: '完了タスク数',
-                          data: completedCounts,
-                          borderColor: 'rgba(75, 192, 192, 1)',
-                          backgroundColor: 'rgba(75, 192, 192, 0.2)',
-                          tension: 0.2,
-                        },
-                        {
-                          label: '投稿記事数',
-                          data: articleCounts,
-                          borderColor: 'rgba(255, 99, 132, 1)',
-                          backgroundColor: 'rgba(255, 99, 132, 0.2)',
-                          tension: 0.2,
-                        }
-                      ]
-                    },
-                    options: {
-                      scales: {
-                        x: { display: true, title: { display: true, text: '日付' } },
-                        y: { display: true, title: { display: true, text: '活動カウント' }, beginAtZero: true }
-                      }
-                    }
-                  });
-                }
-
-                (async () => {
-                  const data = await fetchCounts(30);
-                  renderChart(data);
-                })();
-              </script>
             </div>
           </div>
         </div>

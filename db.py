@@ -1,5 +1,6 @@
+# db.py (database management for todo_app)
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from flask import Flask, has_app_context
 from flask_sqlalchemy import SQLAlchemy
@@ -11,6 +12,10 @@ DB_FILE = os.path.join(BASE_DIR, "app.db")
 DB_PATH = f"sqlite:///{DB_FILE}"
 
 db = SQLAlchemy()
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 class Message(db.Model):
@@ -32,7 +37,7 @@ class Todo(db.Model):
     priority = db.Column(db.Integer, nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True)
     completed = db.Column(db.Boolean, nullable=False, default=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=_utc_now)
 
 
 class Article(db.Model):
@@ -41,7 +46,7 @@ class Article(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(200), nullable=False)
     body = db.Column(db.Text, nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=_utc_now)
 
 
 class DatabaseManager:
@@ -59,6 +64,13 @@ class DatabaseManager:
         "created_at",
         "completed_at",
     }
+
+    STATUS_LABELS = (
+        ("completed_tasks", "完了タスク"),
+        ("not_started", "未着手"),
+        ("in_progress", "着手中"),
+        ("blocked", "保留"),
+    )
 
     def __init__(self, database: SQLAlchemy = db, db_path: str = DB_PATH, db_file: str = DB_FILE):
         self.db = database
@@ -132,43 +144,80 @@ class DatabaseManager:
                 .all()
             )
 
-    def get_completed_counts_by_day(self, days=30):
-        """Return a chart payload with completed todo counts and article counts for the past `days` days."""
+    def _count_by_date(self, model, column, start_date: date, extra_filters=()) -> dict[str, int]:
+        date_expr = func.date(column)
+        rows = (
+            self.db.session.query(date_expr.label("d"), func.count(model.id))
+            .filter(date_expr >= start_date.isoformat(), *extra_filters)
+            .group_by(date_expr)
+            .order_by(date_expr)
+            .all()
+        )
+        return {day: int(count) for day, count in rows if day is not None}
+
+    def get_todo_dashboard_summary(self, days: int = 30, include_all_completed: bool = True) -> dict:
+        """日別推移とステータス別件数（完了タスク/未着手/着手中/保留）をまとめて返す。"""
+        self.ensure_schema()
+
         end = date.today()
         start = end - timedelta(days=days - 1)
 
-        todo_rows = (
-            self.db.session.query(func.date(Todo.completed_at).label("d"), func.count(Todo.id))
-            .filter(
-                Todo.completed == True,
-                Todo.completed_at != None,
-                func.date(Todo.completed_at) >= start.isoformat(),
-            )
-            .group_by(func.date(Todo.completed_at))
-            .order_by(func.date(Todo.completed_at))
-            .all()
+        todo_map = self._count_by_date(
+            Todo,
+            Todo.completed_at,
+            start,
+            extra_filters=(Todo.completed.is_(True), Todo.completed_at.is_not(None)),
         )
-        article_rows = (
-            self.db.session.query(func.date(Article.created_at).label("d"), func.count(Article.id))
-            .filter(func.date(Article.created_at) >= start.isoformat())
-            .group_by(func.date(Article.created_at))
-            .order_by(func.date(Article.created_at))
-            .all()
-        )
+        article_map = self._count_by_date(Article, Article.created_at, start)
 
-        todo_map = {r[0]: r[1] for r in todo_rows}
-        article_map = {r[0]: r[1] for r in article_rows}
-
-        results = []
+        counts_by_day = []
         for i in range(days):
-            current = start + timedelta(days=i)
-            key = current.isoformat()
-            results.append({
+            key = (start + timedelta(days=i)).isoformat()
+            counts_by_day.append({
                 "date": key,
-                "completed_count": int(todo_map.get(key, 0)),
-                "article_count": int(article_map.get(key, 0)),
+                "completed_count": todo_map.get(key, 0),
+                "article_count": article_map.get(key, 0),
             })
-        return results
+
+        status_rows = (
+            self.db.session.query(Todo.completed, Todo.status, func.count(Todo.id))
+            .group_by(Todo.completed, Todo.status)
+            .all()
+        )
+        summary = {
+            "completed_tasks": 0,
+            "not_started": 0,
+            "in_progress": 0,
+            "blocked": 0,
+        }
+        for completed, status, count in status_rows:
+            cnt = int(count)
+            if completed or status == "done":
+                summary["completed_tasks"] += cnt
+            elif status == "in_progress":
+                summary["in_progress"] += cnt
+            elif status == "blocked":
+                summary["blocked"] += cnt
+            else:
+                summary["not_started"] += cnt
+
+        if not include_all_completed:
+            summary["completed_tasks"] = sum(row["completed_count"] for row in counts_by_day)
+
+        status_rows_table = [
+            {"key": key, "label": label, "count": summary[key]}
+            for key, label in self.STATUS_LABELS
+        ]
+
+        return {
+            "counts_by_day": counts_by_day,
+            "summary": summary,
+            "status_rows": status_rows_table,
+        }
+
+    def get_completed_counts_by_day(self, days: int = 30):
+        """Return a chart payload with completed todo counts and article counts for the past `days` days."""
+        return self.get_todo_dashboard_summary(days=days)["counts_by_day"]
 
     def add_todo(self, title, details=None, due_date=None):
         todo = Todo(title=title, details=details or None, due_date=due_date)
@@ -181,7 +230,7 @@ class DatabaseManager:
             todo.status = "done"
             todo.progress = 100
             todo.completed = True
-            todo.completed_at = datetime.utcnow()
+            todo.completed_at = _utc_now()
             self.db.session.commit()
 
     def add_article(self, title, body):
@@ -229,7 +278,7 @@ class DatabaseManager:
             todo.progress = 100
             todo.completed = True
             if todo.completed_at is None:
-                todo.completed_at = datetime.utcnow()
+                todo.completed_at = _utc_now()
         else:
             todo.completed = False
             todo.completed_at = None

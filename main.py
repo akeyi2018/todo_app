@@ -1,3 +1,4 @@
+# todo_app/main.py
 import os
 from datetime import datetime
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
@@ -12,18 +13,40 @@ PORT = int(os.getenv("FLASK_RUN_PORT", "8000"))
 db_manager.init_app(app)
 
 
+def _parse_due_date(raw_value: str | None):
+    value = (raw_value or "").strip()
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _group_todos_by_status(todos) -> dict[str, list]:
+    grouped = {
+        "not_started": [],
+        "in_progress": [],
+        "blocked": [],
+    }
+    for todo in todos:
+        status = getattr(todo, "status", None) or "not_started"
+        if status in grouped:
+            grouped[status].append(todo)
+        else:
+            grouped["not_started"].append(todo)
+    return grouped
+
+
 @app.route("/")
 def index():
     todos = db_manager.get_pending_todos()
     recent_articles = db_manager.get_recent_articles(limit=3)
-    counts_by_day = db_manager.get_completed_counts_by_day(days=30)
-    completed_tasks = sum(row["completed_count"] for row in counts_by_day)
+    dashboard = db_manager.get_todo_dashboard_summary(days=30, include_all_completed=True)
+    summary = dashboard["summary"]
 
     activity = {
-        "completed_tasks": completed_tasks,
-        "not_started": len(todos),
-        "in_progress": 0,
-        "blocked": 0,
+        **summary,
         "articles": len(recent_articles),
     }
     return render_template(
@@ -31,6 +54,9 @@ def index():
         todos=todos,
         recent_articles=recent_articles,
         activity=activity,
+        status_summary=summary,
+        status_rows=dashboard["status_rows"],
+        counts_by_day=dashboard["counts_by_day"],
     )
 
 
@@ -44,20 +70,23 @@ def todo_list():
     if request.method == "POST":
         title = request.form.get("title", "").strip()
         details = request.form.get("details", "").strip() or None
-        due_date_value = request.form.get("due_date", "").strip() or None
-        due_date = None
-        if due_date_value:
-            try:
-                due_date = datetime.strptime(due_date_value, "%Y-%m-%d").date()
-            except ValueError:
-                due_date = None
+        due_date = _parse_due_date(request.form.get("due_date"))
 
         if title:
             db_manager.add_todo(title, details=details, due_date=due_date)
         return redirect(url_for("todo_list"))
 
     todos = db_manager.get_pending_todos()
-    return render_template("todo.html", todos=todos)
+    dashboard = db_manager.get_todo_dashboard_summary(days=30, include_all_completed=True)
+    grouped_todos = _group_todos_by_status(todos)
+
+    return render_template(
+        "todo.html",
+        todos=todos,
+        grouped_todos=grouped_todos,
+        status_summary=dashboard["summary"],
+        status_rows=dashboard["status_rows"],
+    )
 
 
 @app.route("/todos/<int:todo_id>/complete", methods=["POST"])
@@ -75,14 +104,7 @@ def edit_todo(todo_id):
     if request.method == "POST":
         title = request.form.get("title", "").strip()
         details = request.form.get("details", "").strip() or None
-
-        due_date_value = request.form.get("due_date", "").strip() or None
-        due_date = None
-        if due_date_value:
-            try:
-                due_date = datetime.strptime(due_date_value, "%Y-%m-%d").date()
-            except ValueError:
-                due_date = None
+        due_date = _parse_due_date(request.form.get("due_date"))
 
         status = request.form.get("status", "not_started").strip() or "not_started"
         if status not in {"not_started", "in_progress", "blocked", "done"}:
@@ -156,8 +178,8 @@ def completed_counts_api():
         days = int(request.args.get("days", "30"))
     except ValueError:
         days = 30
-    data = db_manager.get_completed_counts_by_day(days=days)
-    return jsonify(data)
+    dashboard = db_manager.get_todo_dashboard_summary(days=days)
+    return jsonify(dashboard["counts_by_day"])
 
 
 if __name__ == "__main__":

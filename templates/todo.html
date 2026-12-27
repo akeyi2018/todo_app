@@ -64,10 +64,7 @@
                     <div class="fw-bold">{{ t.title }}</div>
                     <div class="small text-muted">{{ t.details }}</div>
                     <div class="small mt-1">
-                      期限: {{ t.due_date or '未設定' }} &nbsp;
-                      <span class="badge bg-secondary">{{ t.status }}</span>
-                      進捗: {{ t.progress }}%
-                      {% if t.priority %} &nbsp; 優先度: {{ t.priority }}{% endif %}
+                      期限: {{ t.due_date or '未設定' }}
                     </div>
                   </div>
 

@@ -15,101 +15,43 @@
               <h1 class="display-6 fw-bold mb-3">Dashboard</h1>
               <p class="text-muted mb-4">今日やることを整理して、すぐに管理できます。</p>
               <div class="d-flex flex-wrap gap-2 mb-4">
-                <a href="/todos/list" class="btn btn-outline-primary">タスク一覧を見る</a>
-                <a href="/articles" class="btn btn-outline-primary">記事一覧を見る</a>
+                <a href="{{ url_for('todo_list') }}" class="btn btn-outline-primary">タスク一覧を見る</a>
+                <a href="{{ url_for('article_list') }}" class="btn btn-outline-primary">記事一覧を見る</a>
               </div>
 
               <hr class="my-4">
 
-              <h2 class="h5 fw-semibold">最新記事</h2>
-              {% if recent_articles %}
-              <ul class="list-group mt-3">
-                {% for article in recent_articles %}
-                <li class="list-group-item d-flex justify-content-between align-items-start">
-                  <div>
-                    <div class="fw-semibold">{{ article.title }}</div>
-                    <small class="text-muted">投稿日時: {{ article.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
-                  </div>
-                  <a href="{{ url_for('article_detail', article_id=article.id) }}" class="btn btn-outline-primary btn-sm">詳細</a>
-                </li>
-                {% endfor %}
-              </ul>
-              {% else %}
-              <div class="alert alert-secondary mt-3 mb-0">
-                まだ記事がありません。
-              </div>
-              {% endif %}
-
-              <hr class="my-4">
-
-              <h2 class="h5 fw-semibold">タスク</h2>
-              {% if todos %}
-              <ul class="list-group mt-3">
-                {% for todo in todos %}
-                <li class="list-group-item">
-                  <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                      {% set tt = todo.title %}
-                      <h6 class="mb-1">{{ todo.id }}: {{ tt if tt|length <= 20 else tt[:20] ~ '…' }}</h6>
-                      {% if todo.details %}
-                      {% set d = todo.details %}
-                      <small class="mb-1 text-muted d-block">
-                        {{ d if d|length <= 30 else d[:30] ~ '…' }}
-                      </small>
-                      {% endif %}
-                      {% if todo.due_date %}
-                      <small class="text-secondary">期限: {{ todo.due_date.strftime('%Y-%m-%d') }}</small>
-                      {% endif %}
-                    </div>
-                    <div class="d-flex gap-2">
-                      <a href="/todos/{{ todo.id }}/edit" class="btn btn-outline-secondary btn-sm">詳細</a>
-                      <form method="post" action="/todos/{{ todo.id }}/complete">
-                        <button type="submit" class="btn btn-outline-success btn-sm">完了</button>
-                      </form>
-                    </div>
-                  </div>
-                </li>
-                {% endfor %}
-              </ul>
-              {% else %}
-              <div class="alert alert-secondary mt-3 mb-0">
-                未完了のタスクがありません。
-              </div>
-              {% endif %}
-
-              <div class="mt-4">
-                <h5 class="mb-2">Activities</h5>
-                <table class="table table-sm table-bordered w-auto">
-                  <thead>
-                    <tr>
-                      <th>項目</th>
-                      <th>件数</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>完了タスク</td>
-                      <td>{{ activity.completed_tasks }}</td>
-                    </tr>
-                    <tr>
-                      <td>未着手</td>
-                      <td>{{ activity.not_started }}</td>
-                    </tr>
-                    <tr>
-                      <td>着手中</td>
-                      <td>{{ activity.in_progress }}</td>
-                    </tr>
-                    <tr>
-                      <td>保留</td>
-                      <td>{{ activity.blocked }}</td>
-                    </tr>
-                    <tr>
-                      <td>投稿済み記事</td>
-                      <td>{{ activity.articles }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              <h5 class="mb-2">Activities</h5>
+              <table class="table table-sm table-bordered w-auto mb-0">
+                <thead>
+                  <tr>
+                    <th>項目</th>
+                    <th>件数</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>完了タスク</td>
+                    <td>{{ activity.completed_tasks }}</td>
+                  </tr>
+                  <tr>
+                    <td>未着手</td>
+                    <td>{{ activity.not_started }}</td>
+                  </tr>
+                  <tr>
+                    <td>着手中</td>
+                    <td>{{ activity.in_progress }}</td>
+                  </tr>
+                  <tr>
+                    <td>保留</td>
+                    <td>{{ activity.blocked }}</td>
+                  </tr>
+                  <tr>
+                    <td>投稿済み記事</td>
+                    <td>{{ activity.articles }}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
